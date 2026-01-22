@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>One-Click Real Estate Video</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css" />
+    <style>
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #0f172a, #1e293b);
+        color: #f8fafc;
+      }
+      main {
+        width: 100%;
+        max-width: 720px;
+        padding: 3rem;
+        background: rgba(15, 23, 42, 0.8);
+        border-radius: 24px;
+        box-shadow: 0 20px 60px rgba(15, 23, 42, 0.4);
+      }
+      .logo {
+        text-align: center;
+        margin-bottom: 2rem;
+      }
+      .listings {
+        margin-top: 2rem;
+        display: grid;
+        gap: 1.5rem;
+      }
+      .listing-card {
+        background: rgba(148, 163, 184, 0.1);
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+      }
+      .listing-card img {
+        width: 100%;
+        height: 200px;
+        object-fit: cover;
+      }
+      .listing-card .content {
+        padding: 1rem 1.25rem 1.5rem;
+      }
+      #status {
+        margin-top: 1.5rem;
+      }
+      video {
+        margin-top: 2rem;
+        border-radius: 20px;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="logo">
+        <h1>One-Click Dashboard</h1>
+        <p>Type a market keyword, receive a ready-to-upload video.</p>
+      </div>
+
+      <form id="generate-form">
+        <label for="keyword">Campaign Keyword</label>
+        <input type="search" id="keyword" name="keyword" placeholder="Luxury Homes in Florida under $500k" required />
+        <button type="submit" class="contrast" id="generate-button">Generate Video</button>
+      </form>
+
+      <progress id="progress" value="0" max="100" hidden>Processing</progress>
+      <div id="status"></div>
+
+      <section class="listings" id="listings" hidden></section>
+      <video id="video-player" controls hidden></video>
+    </main>
+
+    <script>
+      const form = document.getElementById("generate-form");
+      const button = document.getElementById("generate-button");
+      const status = document.getElementById("status");
+      const listingsContainer = document.getElementById("listings");
+      const videoPlayer = document.getElementById("video-player");
+      const progress = document.getElementById("progress");
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const keyword = document.getElementById("keyword").value.trim();
+        if (!keyword) return;
+        toggleLoading(true);
+        resetResults();
+        try {
+          const response = await fetch("/api/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ keyword })
+          });
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.detail || "Failed to generate video");
+          }
+          const data = await response.json();
+          renderResults(data);
+        } catch (error) {
+          status.textContent = error.message;
+          status.setAttribute("role", "alert");
+        } finally {
+          toggleLoading(false);
+        }
+      });
+
+      function toggleLoading(isLoading) {
+        button.disabled = isLoading;
+        progress.hidden = !isLoading;
+        status.textContent = isLoading ? "Building your campaign assets..." : "";
+      }
+
+      function resetResults() {
+        listingsContainer.innerHTML = "";
+        listingsContainer.hidden = true;
+        videoPlayer.hidden = true;
+        videoPlayer.removeAttribute("src");
+        videoPlayer.load();
+      }
+
+      function renderResults(data) {
+        if (data.listings && data.listings.length) {
+          listingsContainer.hidden = false;
+          data.listings.forEach((item) => {
+            const card = document.createElement("article");
+            card.className = "listing-card";
+            card.innerHTML = `
+              ${item.image ? `<img src="${item.image}" alt="${item.title}">` : ""}
+              <div class="content">
+                <h3>${item.title}</h3>
+                <p>${item.address || ""}</p>
+                <p>${item.price || ""} · ${item.beds || ""} ${item.baths || ""}</p>
+                <small>${item.description || ""}</small>
+              </div>
+            `;
+            listingsContainer.appendChild(card);
+          });
+        }
+        if (data.video_path) {
+          videoPlayer.hidden = false;
+          videoPlayer.src = `/api/video?path=${encodeURIComponent(data.video_path)}`;
+          videoPlayer.load();
+        }
+        status.textContent = "All assets ready.";
+      }
+    </script>
+  </body>
+</html>
